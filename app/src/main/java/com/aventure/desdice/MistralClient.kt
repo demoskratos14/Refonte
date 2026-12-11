@@ -432,7 +432,7 @@ object MistralClient {
                 }
             }
             val choice = choices.getJSONObject(0)
-            val text = deltaText(choice.optJSONObject("delta")?.opt("content"))
+            val text = contentText(choice.optJSONObject("delta")?.opt("content"))
             val finish = if (choice.isNull("finish_reason")) null
             else choice.optString("finish_reason", "").ifEmpty { null }
             StreamChunk(text = text, finishReason = finish)
@@ -441,8 +441,12 @@ object MistralClient {
         }
     }
 
-    /** Le contenu d'un delta est une chaîne, ou (certains modèles) une liste de morceaux typés. */
-    private fun deltaText(content: Any?): String = when (content) {
+    /**
+     * Le contenu (d'un delta en stream, ou d'un message en mode normal) est une chaîne, ou
+     * (certains modèles, mode raisonnement) une liste de morceaux typés : on ne garde que les
+     * morceaux "text" et on ignore les morceaux "thinking" (les pensées du modèle).
+     */
+    internal fun contentText(content: Any?): String = when (content) {
         is String -> content
         is JSONArray -> buildString {
             for (i in 0 until content.length()) {
@@ -511,7 +515,7 @@ object MistralClient {
             // Pas de trim() ici : si la réponse est coupée en plein milieu d'un mot ou juste
             // avant une espace, la suite doit se recoller exactement. Le trim final est fait
             // une seule fois dans chat().
-            val text = choice.getJSONObject("message").optString("content", "")
+            val text = contentText(choice.getJSONObject("message").opt("content"))
             val truncated = choice.optString("finish_reason", "") == "length"
             if (text.isBlank()) {
                 RawReply(null, false, "Réponse vide renvoyée par l'API Mistral.")
